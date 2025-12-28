@@ -1,8 +1,8 @@
-Skin Disease Classifier (MobileNetV2)
+Skin Disease Classifier 
 
 This project is a comprehensive system for classifying skin diseases using Deep Learning techniques. It includes model training code, a Flask-based server, and a web interface for visualizing results.
 
-📁 Project Structure
+ Project Structure
 
 tarin.py:
   The script responsible for training the model using the MobileNetV2 architecture.
@@ -17,7 +17,7 @@ index.html:
 models/:
   The default directory for saving trained models (.pth) and the class labels file (classes.txt).
 
-🚀 Getting Started
+ Getting Started
 
 1. Requirements
    Ensure you have the following libraries installed:
@@ -44,7 +44,7 @@ models/:
    - View top predictions with confidence bars for each.
    - Reload different models or class files dynamically without restarting the server.
 
-🛠 Technical Features
+ Technical Features
 
 Image Processing:
   Images are resized to 224 × 224 and normalized using ImageNet mean and standard deviation values.
@@ -56,4 +56,5 @@ Fine-Tuning:
   The script unfreezes the last 3 feature blocks of the MobileNetV2 backbone to improve performance during the final training phase.
 
 Interactive UI:
+
   The interface displays real-time server status (Online/Offline) and the count of classes currently loaded.
