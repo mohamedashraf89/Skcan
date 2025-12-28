@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Skin Classifier</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --primary: #1a73e8;
+        --primary-hover: #1765cc;
+        --bg: #f8f9fa;
+        --card-bg: #ffffff;
+        --text-primary: #202124;
+        --text-secondary: #5f6368;
+        --border: #dadce0;
+        --shadow-1: 0 1px 2px rgba(60, 64, 67, 0.3),
+          0 1px 3px 1px rgba(60, 64, 67, 0.15);
+        --shadow-2: 0 1px 3px rgba(60, 64, 67, 0.3),
+          0 4px 8px 3px rgba(60, 64, 67, 0.15);
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        font-family: "Roboto", system-ui, sans-serif;
+        background-color: var(--bg);
+        color: var(--text-primary);
+        line-height: 1.5;
+      }
+      .app-container {
+        display: flex;
+        min-height: 100vh;
+      }
+      .sidebar {
+        width: 256px;
+        background: var(--card-bg);
+        border-right: 1px solid var(--border);
+        padding: 16px 0;
+        overflow-y: auto;
+      }
+      .sidebar-header {
+        padding: 0 16px;
+        margin-bottom: 24px;
+      }
+      .sidebar-title {
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--text-primary);
+      }
+      .sidebar-nav {
+        list-style: none;
+      }
+      .nav-item {
+        padding: 12px 16px;
+        color: var(--text-secondary);
+        cursor: pointer;
+        transition: all 0.2s;
+        font-size: 14px;
+      }
+      .nav-item:hover {
+        background-color: #f1f3f4;
+        color: var(--text-primary);
+      }
+      .nav-item.active {
+        background-color: #e8f0fe;
+        color: var(--primary);
+        font-weight: 500;
+        border-left: 4px solid var(--primary);
+        padding-left: 12px;
+      }
+      .main-content {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+      }
+      .top-bar {
+        background: var(--card-bg);
+        border-bottom: 1px solid var(--border);
+        padding: 16px 32px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        box-shadow: var(--shadow-1);
+      }
+      .top-bar-left {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      .page-title {
+        font-size: 24px;
+        font-weight: 500;
+        color: var(--text-primary);
+      }
+      .top-bar-right {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .status-badge {
+        font-size: 13px;
+        color: var(--text-secondary);
+        padding: 6px 12px;
+        background: #f1f3f4;
+        border-radius: 16px;
+      }
+      .status-badge.ready {
+        color: #188038;
+        background: #e6f4ea;
+      }
+      .content {
+        flex: 1;
+        padding: 32px;
+        overflow-y: auto;
+      }
+      .card {
+        background: var(--card-bg);
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        padding: 24px;
+        box-shadow: var(--shadow-1);
+        margin-bottom: 24px;
+      }
+      .card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 24px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--border);
+      }
+      .card-title {
+        font-size: 18px;
+        font-weight: 500;
+        color: var(--text-primary);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 24px;
+      }
+      .form-group {
+        margin-bottom: 20px;
+      }
+      .form-label {
+        display: block;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--text-primary);
+        margin-bottom: 8px;
+      }
+      .form-input,
+      .form-select {
+        width: 100%;
+        padding: 10px 12px;
+        font-size: 14px;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        font-family: "Roboto", sans-serif;
+        transition: all 0.2s;
+      }
+      .form-input:focus,
+      .form-select:focus {
+        outline: none;
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.1);
+      }
+      .btn {
+        padding: 10px 24px;
+        font-size: 14px;
+        font-weight: 500;
+        border-radius: 4px;
+        border: none;
+        cursor: pointer;
+        transition: all 0.2s;
+        font-family: "Roboto", sans-serif;
+      }
+      .btn-primary {
+        background-color: var(--primary);
+        color: white;
+      }
+      .btn-primary:hover {
+        background-color: var(--primary-hover);
+        box-shadow: var(--shadow-2);
+      }
+      .btn-secondary {
+        background-color: transparent;
+        color: var(--primary);
+        border: 1px solid var(--border);
+      }
+      .btn-secondary:hover {
+        background-color: #f8f9fa;
+        border-color: var(--text-secondary);
+      }
+      .btn-group {
+        display: flex;
+        gap: 12px;
+        margin-top: 20px;
+      }
+      .image-preview-area {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-height: 280px;
+        border: 2px dashed var(--border);
+        border-radius: 8px;
+        padding: 24px;
+        text-align: center;
+        transition: all 0.2s;
+      }
+      .image-preview-area:hover {
+        border-color: var(--primary);
+        background-color: #f8f9fa;
+      }
+      #preview {
+        max-width: 100%;
+        width: 100%;
+        max-height: 360px;
+        border-radius: 8px;
+        object-fit: cover;
+      }
+      .preview-text {
+        font-size: 13px;
+        color: var(--text-secondary);
+        margin-bottom: 12px;
+      }
+      .prediction-card {
+        background: #f8f9fa;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 20px;
+        margin-bottom: 16px;
+      }
+      .prediction-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 12px;
+      }
+      .prediction-label {
+        font-size: 16px;
+        font-weight: 500;
+        color: var(--text-primary);
+      }
+      .prediction-prob {
+        font-size: 16px;
+        font-weight: 500;
+        color: var(--primary);
+      }
+      .prediction-bar {
+        width: 100%;
+        height: 8px;
+        background: #e8f0fe;
+        border-radius: 4px;
+        overflow: hidden;
+      }
+      .prediction-bar-fill {
+        height: 100%;
+        background: linear-gradient(90deg, var(--primary), #4285f4);
+        transition: width 0.3s;
+      }
+      .top-prediction {
+        background: linear-gradient(135deg, #f8f9fa, #e8f0fe);
+        border: 2px solid var(--primary);
+        border-radius: 8px;
+        padding: 24px;
+        margin-bottom: 24px;
+        text-align: center;
+      }
+      .top-prediction-label {
+        font-size: 14px;
+        color: var(--text-secondary);
+        margin-bottom: 8px;
+      }
+      .top-prediction-class {
+        font-size: 28px;
+        font-weight: 700;
+        color: var(--primary);
+        margin-bottom: 8px;
+      }
+      .top-prediction-confidence {
+        font-size: 16px;
+        color: var(--text-secondary);
+      }
+      .empty-state {
+        text-align: center;
+        padding: 40px 24px;
+        color: var(--text-secondary);
+      }
+      .empty-state-icon {
+        font-size: 48px;
+        margin-bottom: 16px;
+      }
+      .empty-state-text {
+        font-size: 16px;
+        margin-bottom: 8px;
+      }
+      .info-text {
+        font-size: 13px;
+        color: var(--text-secondary);
+        margin-top: 12px;
+      }
+      @media (max-width: 1200px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      @media (max-width: 768px) {
+        .app-container {
+          flex-direction: column;
+        }
+        .sidebar {
+          width: 100%;
+          border-right: none;
+          border-bottom: 1px solid var(--border);
+        }
+        .content {
+          padding: 16px;
+        }
+        .top-bar {
+          padding: 12px 16px;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 12px;
+        }
+        .page-title {
+          font-size: 20px;
+        }
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-container">
+      <!-- Sidebar -->
+      <div class="sidebar">
+        <div class="sidebar-header">
+          <div class="sidebar-title">Skin Classifier</div>
+        </div>
+        <ul class="sidebar-nav">
+          <li class="nav-item active">Predict</li>
+          <li class="nav-item">History</li>
+          <li class="nav-item">Settings</li>
+        </ul>
+      </div>
+
+      <!-- Main Content -->
+      <div class="main-content">
+        <!-- Top Bar -->
+        <div class="top-bar">
+          <div class="top-bar-left">
+            <div class="page-title">Prediction</div>
+          </div>
+          <div class="top-bar-right">
+            <div class="status-badge ready" id="srv-status">✓ Ready</div>
+          </div>
+        </div>
+
+        <!-- Content Area -->
+        <div class="content">
+          <div class="grid">
+            <!-- Left Column: Upload & Controls -->
+            <div>
+              <div class="card">
+                <div class="card-header">
+                  <div class="card-title">Select Image</div>
+                </div>
+
+                <div class="image-preview-area" id="dropZone">
+                  <img
+                    id="preview"
+                    src=""
+                    alt="Preview"
+                    style="display: none"
+                  />
+                  <div id="emptyState">
+                    <div class="preview-text">
+                      Drag and drop an image here or click to browse
+                    </div>
+                    <input
+                      id="image"
+                      type="file"
+                      accept="image/*"
+                      style="display: none"
+                    />
+                    <button
+                      class="btn btn-primary"
+                      onclick="document.getElementById('image').click()"
+                    >
+                      Choose Image
+                    </button>
+                  </div>
+                </div>
+
+                <div class="form-group" style="margin-top: 24px">
+                  <label class="form-label">Top Predictions (K)</label>
+                  <input
+                    id="topk"
+                    class="form-input"
+                    type="number"
+                    value="5"
+                    min="1"
+                    max="20"
+                  />
+                </div>
+
+                <div class="btn-group">
+                  <button
+                    class="btn btn-primary"
+                    style="flex: 1"
+                    onclick="predict()"
+                  >
+                    Predict
+                  </button>
+                  <button class="btn btn-secondary" onclick="resetView()">
+                    Reset
+                  </button>
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div class="card-title">Model Configuration</div>
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Model Path (Optional)</label>
+                  <input
+                    id="model_path"
+                    class="form-input"
+                    type="text"
+                    placeholder="e.g., models/skin_multiclass_model.pth"
+                  />
+                </div>
+
+                <div class="form-group">
+                  <label class="form-label">Classes Path (Optional)</label>
+                  <input
+                    id="classes_path"
+                    class="form-input"
+                    type="text"
+                    placeholder="e.g., models/classes.txt"
+                  />
+                </div>
+
+                <button
+                  class="btn btn-primary"
+                  style="width: 100%"
+                  onclick="reloadModelWithPaths()"
+                >
+                  Reload Model
+                </button>
+              </div>
+            </div>
+
+            <!-- Right Column: Predictions -->
+            <div>
+              <div class="card">
+                <div class="card-header">
+                  <div class="card-title">Results</div>
+                </div>
+
+                <div id="topcard" style="display: none">
+                  <div class="top-prediction">
+                    <div class="top-prediction-label">Top Prediction</div>
+                    <div class="top-prediction-class" id="top-label">-</div>
+                    <div class="top-prediction-confidence">
+                      Confidence: <span id="top-prob">0.00%</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="emptyResults" class="empty-state">
+                  <div class="empty-state-icon">🔍</div>
+                  <div class="empty-state-text">No predictions yet</div>
+                  <div class="info-text">
+                    Upload an image and click Predict to get started
+                  </div>
+                </div>
+
+                <div id="preds"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      async function pingStatus() {
+        try {
+          const r = await fetch("/status");
+          const j = await r.json();
+          const badge = document.getElementById("srv-status");
+          if (j.model_loaded) {
+            badge.textContent = `✓ Ready · ${j.classes_count} classes`;
+            badge.classList.add("ready");
+          } else {
+            badge.textContent = "⚠ Model not loaded";
+            badge.classList.remove("ready");
+          }
+        } catch (e) {
+          document.getElementById("srv-status").textContent = "✕ Offline";
+        }
+      }
+      pingStatus();
+      setInterval(pingStatus, 10000);
+
+      function resetView() {
+        document.getElementById("preview").style.display = "none";
+        document.getElementById("emptyState").style.display = "block";
+        document.getElementById("topcard").style.display = "none";
+        document.getElementById("preds").innerHTML = "";
+        document.getElementById("emptyResults").style.display = "block";
+      }
+
+      // File input handler
+      document.getElementById("image").addEventListener("change", function () {
+        const file = this.files[0];
+        if (file) {
+          const reader = new FileReader();
+          reader.onload = function (e) {
+            document.getElementById("preview").src = e.target.result;
+            document.getElementById("preview").style.display = "block";
+            document.getElementById("emptyState").style.display = "none";
+          };
+          reader.readAsDataURL(file);
+        }
+      });
+
+      // Drag & drop
+      const dropZone = document.getElementById("dropZone");
+      dropZone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropZone.style.borderColor = "var(--primary)";
+        dropZone.style.backgroundColor = "#f1f3f4";
+      });
+      dropZone.addEventListener("dragleave", () => {
+        dropZone.style.borderColor = "var(--border)";
+        dropZone.style.backgroundColor = "transparent";
+      });
+      dropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropZone.style.borderColor = "var(--border)";
+        const file = e.dataTransfer.files[0];
+        if (file && file.type.startsWith("image/")) {
+          document.getElementById("image").files = e.dataTransfer.files;
+          const reader = new FileReader();
+          reader.onload = function (evt) {
+            document.getElementById("preview").src = evt.target.result;
+            document.getElementById("preview").style.display = "block";
+            document.getElementById("emptyState").style.display = "none";
+          };
+          reader.readAsDataURL(file);
+        }
+      });
+
+      async function predict() {
+        const file = document.getElementById("image").files[0];
+        if (!file) {
+          alert("Please choose an image first");
+          return;
+        }
+        const topk = Math.min(
+          Math.max(parseInt(document.getElementById("topk").value || "5"), 1),
+          20
+        );
+        const fd = new FormData();
+        fd.append("image", file);
+        fd.append("topk", topk);
+        try {
+          const res = await fetch("/predict", { method: "POST", body: fd });
+          const j = await res.json();
+          if (j.error) {
+            alert(j.error);
+            return;
+          }
+          const preds = j.predictions || [];
+          const pdiv = document.getElementById("preds");
+          pdiv.innerHTML = "";
+          document.getElementById("emptyResults").style.display = "none";
+
+          if (preds.length > 0) {
+            const top = preds[0];
+            document.getElementById("topcard").style.display = "block";
+            document.getElementById("top-label").textContent = top.label;
+            document.getElementById("top-prob").textContent =
+              (top.prob * 100).toFixed(2) + "%";
+          }
+
+          for (const pred of preds) {
+            const d = document.createElement("div");
+            d.className = "prediction-card";
+            d.innerHTML = `
+              <div class="prediction-header">
+                <div class="prediction-label">${pred.label}</div>
+                <div class="prediction-prob">${(pred.prob * 100).toFixed(
+                  2
+                )}%</div>
+              </div>
+              <div class="prediction-bar">
+                <div class="prediction-bar-fill" style="width: ${(
+                  pred.prob * 100
+                ).toFixed(2)}%"></div>
+              </div>
+            `;
+            pdiv.appendChild(d);
+          }
+          pingStatus();
+        } catch (e) {
+          alert("Prediction failed: " + e.message);
+        }
+      }
+
+      async function reloadModelWithPaths() {
+        const modelPath = document.getElementById("model_path").value.trim();
+        const classesPath = document
+          .getElementById("classes_path")
+          .value.trim();
+        const body = {};
+        if (modelPath) body.model_path = modelPath;
+        if (classesPath) body.classes_path = classesPath;
+        try {
+          const res = await fetch("/reload", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          const j = await res.json();
+          if (j.error) {
+            alert("Reload failed: " + j.error);
+            return;
+          }
+          alert(
+            `Model reloaded successfully\n${j.classes_count} classes loaded`
+          );
+          pingStatus();
+        } catch (e) {
+          alert("Reload failed: " + e.message);
+        }
+      }
+    </script>
+  </body>
+</html>
