@@ -1,20 +1,38 @@
-import io, os, base64
-from datetime import datetime
-from flask import Flask, request, jsonify, send_from_directory, render_template
-from flask_cors import CORS
-from PIL import Image, ImageDraw, ImageFont
-import torch, torch.nn as nn
-from torchvision import transforms, models
+"""Flask inference API for the Skcan student project.
 
-MODEL_PATH = os.environ.get(
-    "MODEL_PATH", os.path.join("models", "best_model_epoch1_f10.3163.pth")
-)
-CLASSES_PATH = os.environ.get("CLASSES_PATH", os.path.join("models", "classes.txt"))
+The model and class-list paths are server configuration only. Never load model
+weights from an untrusted source: PyTorch model files can be unsafe to deserialize.
+"""
+
+import base64
+import io
+import logging
+import os
+from pathlib import Path
+
+import torch
+import torch.nn as nn
+from flask import Flask, jsonify, render_template, request
+from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
+from torchvision import models, transforms
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+BASE_DIR = Path(__file__).resolve().parent
+MODEL_PATH = Path(os.environ.get("MODEL_PATH", str(BASE_DIR / "models" / "skin_multiclass_model.pth"))).resolve()
+CLASSES_PATH = Path(os.environ.get("CLASSES_PATH", str(BASE_DIR / "models" / "classes.txt"))).resolve()
 DEVICE = torch.device("cpu")
 TOPK_DEFAULT = 5
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+MAX_IMAGE_PIXELS = 20_000_000
+ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
-CORS(app)
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
+# No cross-origin access is needed for the bundled same-origin UI. Do not enable
+# wildcard CORS; add an explicit trusted origin only if a separate UI requires it.
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
 val_transforms = transforms.Compose(
     [
@@ -29,61 +47,61 @@ classes = []
 
 
 def load_classes(path=CLASSES_PATH):
-    if not os.path.exists(path):
+    if not path.is_file():
         return []
-    with open(path, "r", encoding="utf-8") as f:
-        return [line.strip() for line in f if line.strip()]
+    with path.open("r", encoding="utf-8") as file:
+        return [line.strip() for line in file if line.strip()]
 
 
-def fix_state_dict(sd):
-    if any(k.startswith("module.") for k in sd.keys()):
-        return {k.replace("module.", "", 1): v for k, v in sd.items()}
-    return sd
+def fix_state_dict(state_dict):
+    if any(key.startswith("module.") for key in state_dict):
+        return {key.replace("module.", "", 1): value for key, value in state_dict.items()}
+    return state_dict
 
 
 def load_model(path=MODEL_PATH, num_classes=None):
+    """Load only the server-configured checkpoint, never a request-supplied path."""
     global model
-    if not os.path.exists(path):
-        raise FileNotFoundError(f"Model not found: {path}")
+    if not path.is_file():
+        raise FileNotFoundError("Configured model checkpoint is missing")
     if num_classes is None:
-        num_classes = max(2, len(classes))
-    m = models.mobilenet_v2(pretrained=False)
-    m.classifier[1] = nn.Linear(m.last_channel, num_classes)
-    state = torch.load(path, map_location=DEVICE)
-    state = fix_state_dict(state)
-    m.load_state_dict(state)
-    m.to(DEVICE)
-    m.eval()
-    model = m
+        num_classes = len(classes)
+    if num_classes < 1:
+        raise ValueError("No class labels are configured")
+
+    network = models.mobilenet_v2(weights=None)
+    network.classifier[1] = nn.Linear(network.last_channel, num_classes)
+    # weights_only avoids general pickle object deserialization on supported
+    # PyTorch versions. Do not fall back to unsafe loading for older versions.
+    state_dict = torch.load(path, map_location=DEVICE, weights_only=True)
+    state_dict = fix_state_dict(state_dict)
+    network.load_state_dict(state_dict)
+    network.to(DEVICE)
+    network.eval()
+    model = network
     return model
 
 
 def annotate_image(pil_img, text):
     img = pil_img.copy()
     draw = ImageDraw.Draw(img)
+    font = ImageFont.load_default()
     try:
-        font = ImageFont.load_default()
-    except:
-        font = None
-    try:
-        if hasattr(draw, "textbbox"):
-            bbox = draw.textbbox((0, 0), text, font=font)
-            tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-        elif font is not None and hasattr(font, "getsize"):
-            tw, th = font.getsize(text)
-        elif hasattr(draw, "textsize"):
-            tw, th = draw.textsize(text, font=font)
-        else:
-            tw, th = (len(text) * 6, 12)
-    except:
-        tw, th = (len(text) * 6, 12)
-    pad = 6
+        bbox = draw.textbbox((0, 0), text, font=font)
+        text_width, text_height = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    except (AttributeError, TypeError, ValueError):
+        text_width, text_height = (len(text) * 6, 12)
     x0, y0 = 4, 4
-    x1 = min(img.width, x0 + 6 + tw + pad)
-    y1 = min(img.height, y0 + 6 + th + pad)
+    x1 = min(img.width, x0 + text_width + 12)
+    y1 = min(img.height, y0 + text_height + 12)
     draw.rectangle([x0, y0, x1, y1], fill=(0, 0, 0))
     draw.text((6, 6), text, fill=(255, 255, 255), font=font)
     return img
+
+
+@app.errorhandler(413)
+def request_too_large(_error):
+    return jsonify({"error": "Uploaded file exceeds the size limit."}), 413
 
 
 @app.route("/")
@@ -93,91 +111,84 @@ def index():
 
 @app.route("/status")
 def status():
-    return jsonify(
-        {
-            "model_path": MODEL_PATH,
-            "classes_path": CLASSES_PATH,
-            "model_loaded": model is not None,
-            "classes_count": len(classes),
-            "time": datetime.utcnow().isoformat() + "Z",
-        }
-    )
-
-
-@app.route("/classes")
-def get_classes():
-    return jsonify(classes)
+    # Do not disclose server paths or file names.
+    return jsonify({"model_loaded": model is not None, "classes_count": len(classes)})
 
 
 @app.route("/predict", methods=["POST"])
 def predict():
     if model is None:
-        return jsonify({"error": "Model not loaded"}), 400
+        return jsonify({"error": "Prediction service is unavailable."}), 503
     if "image" not in request.files:
-        return jsonify({"error": "No image file provided (field 'image')"}), 400
-    file = request.files["image"]
+        return jsonify({"error": "Please attach an image."}), 400
+
+    upload = request.files["image"]
+    if not upload.filename:
+        return jsonify({"error": "Please choose an image file."}), 400
+    if upload.mimetype not in {"image/jpeg", "image/png", "image/webp"}:
+        return jsonify({"error": "Use a JPEG, PNG, or WebP image."}), 400
+
     try:
-        pil = Image.open(file.stream).convert("RGB")
-    except Exception as e:
-        return jsonify({"error": f"Failed to open image: {e}"}), 400
-    topk = int(request.form.get("topk", TOPK_DEFAULT))
-    img_t = val_transforms(pil).unsqueeze(0).to(DEVICE)
-    with torch.no_grad():
-        out = model(img_t)
-        probs = torch.softmax(out, dim=1).cpu().numpy()[0]
-    pairs = sorted([(i, float(p)) for i, p in enumerate(probs)], key=lambda x: -x[1])[
-        :topk
-    ]
-    preds = []
-    for idx, p in pairs:
-        lbl = classes[idx] if idx < len(classes) else str(idx)
-        preds.append({"label": lbl, "index": int(idx), "prob": float(p)})
-    annotated = (
-        annotate_image(pil, f"{preds[0]['label']}: {preds[0]['prob']*100:.2f}%")
-        if preds
-        else pil
-    )
-    buffered = io.BytesIO()
-    annotated.save(buffered, format="JPEG")
-    encoded = base64.b64encode(buffered.getvalue()).decode("ascii")
-    data_url = f"data:image/jpeg;base64,{encoded}"
-    return jsonify({"predictions": preds, "annotated": data_url})
+        # Verify the actual image format, not only the client-provided MIME type.
+        with Image.open(upload.stream) as source:
+            if source.format not in ALLOWED_IMAGE_FORMATS:
+                return jsonify({"error": "Use a JPEG, PNG, or WebP image."}), 400
+            if source.width * source.height > MAX_IMAGE_PIXELS:
+                return jsonify({"error": "Image dimensions exceed the allowed limit."}), 400
+            source.verify()
+        upload.stream.seek(0)
+        with Image.open(upload.stream) as source:
+            pil_image = source.convert("RGB")
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError, Image.DecompressionBombWarning):
+        return jsonify({"error": "The uploaded image is invalid or too large."}), 400
 
-
-@app.route("/reload", methods=["POST"])
-def reload_endpoint():
-    global classes, MODEL_PATH, CLASSES_PATH
-    data = request.get_json() if request.is_json else request.form
-    new_model = data.get("model_path") if data else None
-    new_classes = data.get("classes_path") if data else None
-    if new_classes:
-        if not os.path.exists(new_classes):
-            return jsonify({"error": f"classes path not found: {new_classes}"}), 400
-        CLASSES_PATH = new_classes
-    classes = load_classes(CLASSES_PATH)
-    if new_model:
-        if not os.path.exists(new_model):
-            return jsonify({"error": f"model path not found: {new_model}"}), 400
-        MODEL_PATH = new_model
+    raw_topk = request.form.get("topk", str(TOPK_DEFAULT))
     try:
-        load_model(path=MODEL_PATH, num_classes=len(classes))
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-    return jsonify(
-        {
-            "status": "ok",
-            "model_path": MODEL_PATH,
-            "classes_path": CLASSES_PATH,
-            "classes_count": len(classes),
-        }
-    )
+        topk = int(raw_topk)
+    except (TypeError, ValueError):
+        return jsonify({"error": "Top-K must be a whole number."}), 400
+    if topk < 1:
+        return jsonify({"error": "Top-K must be at least 1."}), 400
+    topk = min(topk, len(classes))
 
-
-if __name__ == "__main__":
-    classes = load_classes()
     try:
-        load_model(num_classes=len(classes))
-        print(f"Loaded model ({MODEL_PATH}) and {len(classes)} classes.")
-    except Exception as e:
-        print(f"Warning: could not load model on startup: {e}")
-    app.run(host="0.0.0.0", port=5000, debug=False)
+        image_tensor = val_transforms(pil_image).unsqueeze(0).to(DEVICE)
+        with torch.no_grad():
+            logits = model(image_tensor)
+            probabilities = torch.softmax(logits, dim=1).cpu().numpy()[0]
+        pairs = sorted(enumerate(probabilities), key=lambda item: -item[1])[:topk]
+        predictions = [
+            {"label": classes[index], "index": int(index), "prob": float(probability)}
+            for index, probability in pairs
+            if index < len(classes)
+        ]
+        annotated = (
+            annotate_image(
+                pil_image,
+                f"{predictions[0]['label']}: {predictions[0]['prob'] * 100:.2f}%",
+            )
+            if predictions
+            else pil_image
+        )
+        output = io.BytesIO()
+        annotated.save(output, format="JPEG")
+        encoded = base64.b64encode(output.getvalue()).decode("ascii")
+        return jsonify(
+            {
+                "predictions": predictions,
+                "annotated": f"data:image/jpeg;base64,{encoded}",
+            }
+        )
+    except Exception:
+        logger.exception("Prediction failed")
+        return jsonify({"error": "Prediction failed. Please try again."}), 500
+
+
+# Load only trusted server-configured artifacts at application startup.
+classes = load_classes()
+try:
+    load_model(num_classes=len(classes))
+    logger.info("Prediction model loaded; class count=%d", len(classes))
+except Exception:
+    model = None
+    logger.exception("Could not load the configured prediction model")
