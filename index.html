@@ -427,39 +427,7 @@
                 </div>
               </div>
 
-              <div class="card">
-                <div class="card-header">
-                  <div class="card-title">Model Configuration</div>
-                </div>
 
-                <div class="form-group">
-                  <label class="form-label">Model Path (Optional)</label>
-                  <input
-                    id="model_path"
-                    class="form-input"
-                    type="text"
-                    placeholder="e.g., models/skin_multiclass_model.pth"
-                  />
-                </div>
-
-                <div class="form-group">
-                  <label class="form-label">Classes Path (Optional)</label>
-                  <input
-                    id="classes_path"
-                    class="form-input"
-                    type="text"
-                    placeholder="e.g., models/classes.txt"
-                  />
-                </div>
-
-                <button
-                  class="btn btn-primary"
-                  style="width: 100%"
-                  onclick="reloadModelWithPaths()"
-                >
-                  Reload Model
-                </button>
-              </div>
             </div>
 
             <!-- Right Column: Predictions -->
@@ -621,33 +589,6 @@
         }
       }
 
-      async function reloadModelWithPaths() {
-        const modelPath = document.getElementById("model_path").value.trim();
-        const classesPath = document
-          .getElementById("classes_path")
-          .value.trim();
-        const body = {};
-        if (modelPath) body.model_path = modelPath;
-        if (classesPath) body.classes_path = classesPath;
-        try {
-          const res = await fetch("/reload", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-          });
-          const j = await res.json();
-          if (j.error) {
-            alert("Reload failed: " + j.error);
-            return;
-          }
-          alert(
-            `Model reloaded successfully\n${j.classes_count} classes loaded`
-          );
-          pingStatus();
-        } catch (e) {
-          alert("Reload failed: " + e.message);
-        }
-      }
     </script>
   </body>
 </html>
