@@ -1,60 +1,58 @@
-Skin Disease Classifier 
+# Skcan: Skin Image Classifier (Student Project)
 
-This project is a comprehensive system for classifying skin diseases using Deep Learning techniques. It includes model training code, a Flask-based server, and a web interface for visualizing results.
+A student project that trains a MobileNetV2 image classifier and serves image predictions through a Flask API and web interface.
 
- Project Structure
+> **Important:** This is a student project, not a medical device or diagnostic tool. Do not use its predictions to diagnose a condition, make treatment decisions, or replace advice from a qualified health professional. No independently validated test-set performance metrics are published in this repository.
 
-tarin.py:
-  The script responsible for training the model using the MobileNetV2 architecture.
-  It supports advanced techniques such as Fine-tuning, MixUp, and Weighted Sampling.
+## Features
 
-server.py:
-  A Flask API server that receives images, processes them, and returns predictions along with an annotated image.
+- MobileNetV2 transfer-learning training script (`tarin.py`)
+- Train, validation, and test splits loaded with `ImageFolder`
+- Flask server for image predictions (`server.py`)
+- Browser interface for uploading an image and viewing ranked predictions
+- CPU inference by default
 
-index.html:
-  The frontend web interface that allows users to upload images, manage model settings, and view results.
+## Requirements
 
-models/:
-  The default directory for saving trained models (.pth) and the class labels file (classes.txt).
+Use Python and install the packages listed in the project instructions:
 
- Getting Started
+```bash
+python -m venv .venv
+# Activate the environment, then:
+python -m pip install torch torchvision pillow flask flask-cors scikit-learn numpy
+```
 
-1. Requirements
-   Ensure you have the following libraries installed:
-   pip install torch torchvision pillow flask flask-cors scikit-learn numpy
+The compatible PyTorch and torchvision versions depend on your operating system and hardware. Choose a matching pair from the official PyTorch install selector if the default install does not work.
 
-2. Training the Model (tarin.py)
-   Organize your data into a folder named dataset_new containing subdirectories for train, val, and test.
-   Run the training script:
-   python tarin.py --epochs 50 --batch-size 32 --lr 0.001
-   
-   Note: The code is configured to run on the CPU by default.
-   Upon completion, the final model will be saved at models/skin_multiclass_model.pth and class labels at models/classes.txt.
+## Prepare data and train
 
-3. Running the Server (server.py)
-   To start the API and begin processing prediction requests:
-   python server.py
-   
-   The server will run by default at: http://0.0.0.0:5000.
+Arrange images in class-named folders for each split:
 
-4. Using the Web Interface
-   Open your browser to the local address mentioned above. The interface allows you to:
-   - Drag and drop skin images or browse from your device.
-   - Set the number of results to display (Top-K).
-   - View top predictions with confidence bars for each.
-   - Reload different models or class files dynamically without restarting the server.
+```text
+dataset_new/
+  train/<class-name>/...
+  val/<class-name>/...
+  test/<class-name>/...
+```
 
- Technical Features
+Then run:
 
-Image Processing:
-  Images are resized to 224 × 224 and normalized using ImageNet mean and standard deviation values.
+```bash
+python tarin.py --epochs 50 --batch-size 32 --lr 0.001
+```
 
-Imbalance Handling:
-  The training script supports WeightedRandomSampler and class_weights to ensure accuracy even with uneven data distributions.
+The training script saves model weights and class labels under `models/`. The repository's `.gitignore` excludes this directory, so those artifacts are not included in a fresh clone. The server's default checkpoint filename may not match the checkpoint name produced by a particular training run; set `MODEL_PATH` to the chosen trusted checkpoint and `CLASSES_PATH` to the generated `models/classes.txt` before starting the server.
 
-Fine-Tuning:
-  The script unfreezes the last 3 feature blocks of the MobileNetV2 backbone to improve performance during the final training phase.
+## Run locally
 
-Interactive UI:
+After preparing a trusted checkpoint and class labels:
 
-  The interface displays real-time server status (Online/Offline) and the count of classes currently loaded.
+```bash
+MODEL_PATH=models/skin_multiclass_model.pth CLASSES_PATH=models/classes.txt python server.py
+```
+
+Open `http://127.0.0.1:5000` in a browser. This is for local development only. Do not expose the Flask development server directly to the public internet; use a production WSGI server and a properly configured HTTPS reverse proxy for any deployment.
+
+## Results and limitations
+
+The training code tracks validation metrics and has a test split, but this repository does not publish final test-set results, dataset provenance, or independent clinical validation. Image predictions can be inaccurate and may reflect dataset bias. Add documented test-set results, dataset licenses, and limitations before making performance claims.
